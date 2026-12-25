@@ -1,0 +1,16 @@
+name: Rule proposal
+description: Suggest a new rule or a change to an existing one
+labels: ["proposal"]
+body:
+  - type: textarea
+    id: pattern
+    attributes: {label: What should be matched, and why does it matter?}
+    validations: {required: true}
+  - type: textarea
+    id: flagged
+    attributes: {label: Example that must be flagged}
+    validations: {required: true}
+  - type: textarea
+    id: clean
+    attributes: {label: Example that must not be flagged}
+    validations: {required: true}

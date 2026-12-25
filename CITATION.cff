@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this specification, please cite it as below."
+title: "Litmiq MCP Security Score"
+version: "1.0"
+date-released: 2026-12-25
+type: data
+authors:
+  - name: "Litmiq"
+    website: "https://litmiq.com/"
+url: "https://litmiq.com/methodology/"
+repository: "https://github.com/litmiq/mcp-security-score-spec"
+license: CC-BY-4.0

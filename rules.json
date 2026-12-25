@@ -1,0 +1,603 @@
+{
+  "name": "Litmiq MCP Security Score",
+  "version": "1.0",
+  "published": "2026-12-25",
+  "scanner_version": "1.1.1",
+  "license": "CC-BY-4.0",
+  "specification": "https://litmiq.com/methodology/",
+  "repository": "https://github.com/litmiq/mcp-security-score-spec",
+  "scoring": {
+    "start": 100,
+    "weights": {
+      "critical": 20,
+      "high": 10,
+      "medium": 4,
+      "low": 1
+    },
+    "repeat_factor": 0.25,
+    "rule_caps": {
+      "critical": 40,
+      "high": 25,
+      "medium": 12,
+      "low": 4
+    },
+    "category_cap": 45,
+    "test_file_severity_ceiling": "medium",
+    "grades": [
+      {
+        "grade": "A+",
+        "min_score": 95
+      },
+      {
+        "grade": "A",
+        "min_score": 88
+      },
+      {
+        "grade": "B",
+        "min_score": 78
+      },
+      {
+        "grade": "C",
+        "min_score": 65
+      },
+      {
+        "grade": "D",
+        "min_score": 50
+      },
+      {
+        "grade": "F",
+        "min_score": 0
+      }
+    ]
+  },
+  "categories": [
+    {
+      "id": "execution",
+      "name": "Command and code execution"
+    },
+    {
+      "id": "prompt_injection",
+      "name": "Prompt injection and tool input"
+    },
+    {
+      "id": "secrets",
+      "name": "Credentials and secrets"
+    },
+    {
+      "id": "access",
+      "name": "File, network and authentication"
+    },
+    {
+      "id": "deprecated_models",
+      "name": "Model references"
+    },
+    {
+      "id": "governance",
+      "name": "Supply chain and governance"
+    }
+  ],
+  "rules": [
+    {
+      "id": "EXEC-001",
+      "name": "Shell command built from a dynamic value",
+      "category": "execution",
+      "severity": "high",
+      "weight": 10,
+      "cap": 25,
+      "applies_to": "JavaScript, TypeScript",
+      "pattern": "\\b(?:exec|execSync)\\s*\\(\\s*(?:`[^`]*\\$\\{|[\\\"'][^\\\"']*[\\\"']\\s*\\+)",
+      "matches": "The rule matches exec() or execSync() in JavaScript and TypeScript when the first argument is a template string with an interpolated value, or a quoted string joined to something with a plus sign.",
+      "rationale": "Both functions hand the whole string to a shell. If any part of it comes from a tool argument, characters such as a semicolon, a backtick or $( ) end the intended command and start another one. In an MCP server the argument is chosen by a model, and the model may be following text it read on a web page or in a ticket.",
+      "fix": "Use execFile()/spawn() with an argument array and no shell, and validate or allowlist every dynamic argument.",
+      "owasp_mcp_top_10": "MCP05:2025 Command Injection and Execution",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/78.html",
+        "https://nodejs.org/api/child_process.html",
+        "https://modelcontextprotocol.io/specification/2026-07-28/server/tools"
+      ],
+      "url": "https://litmiq.com/methodology/rules/EXEC-001/"
+    },
+    {
+      "id": "EXEC-002",
+      "name": "child_process import",
+      "category": "execution",
+      "severity": "medium",
+      "weight": 4,
+      "cap": 12,
+      "applies_to": "JavaScript, TypeScript",
+      "pattern": "(?:require\\(\\s*[\\\"'](?:node:)?child_process[\\\"']\\s*\\)|from\\s+[\\\"'](?:node:)?child_process[\\\"'])",
+      "matches": "The rule matches an import or require of child_process, with or without the node: prefix.",
+      "rationale": "Many good MCP servers run other programs. That is often the whole point of the tool. It also means that a mistake in argument handling has a larger effect, because the server runs with the permissions of the person who started it. The finding tells a reviewer where to look first.",
+      "fix": "Confirm commands and arguments are fixed or strictly allowlisted; never pass tool input to a shell.",
+      "owasp_mcp_top_10": "MCP05:2025 Command Injection and Execution",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/78.html",
+        "https://nodejs.org/api/child_process.html",
+        "https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices"
+      ],
+      "url": "https://litmiq.com/methodology/rules/EXEC-002/"
+    },
+    {
+      "id": "EXEC-003",
+      "name": "spawn() with shell: true",
+      "category": "execution",
+      "severity": "high",
+      "weight": 10,
+      "cap": 25,
+      "applies_to": "JavaScript, TypeScript",
+      "pattern": "\\bspawn(?:Sync)?\\s*\\([^)]*shell\\s*:\\s*true",
+      "matches": "The rule matches spawn() or spawnSync() when shell: true appears inside the same call on the same line.",
+      "rationale": "spawn() is safer than exec() because each argument reaches the program unchanged. Setting shell to true undoes that. Node.js joins the arguments into one string and gives it to a shell, so an argument that contains shell syntax is interpreted.",
+      "fix": "Remove shell: true and pass arguments as an array so input cannot be interpreted by a shell.",
+      "owasp_mcp_top_10": "MCP05:2025 Command Injection and Execution",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/78.html",
+        "https://nodejs.org/api/child_process.html"
+      ],
+      "url": "https://litmiq.com/methodology/rules/EXEC-003/"
+    },
+    {
+      "id": "EXEC-004",
+      "name": "subprocess with shell=True",
+      "category": "execution",
+      "severity": "high",
+      "weight": 10,
+      "cap": 25,
+      "applies_to": "Python",
+      "pattern": "\\bsubprocess\\.(?:run|call|check_call|check_output|Popen|getoutput|getstatusoutput)\\s*\\([^)]*shell\\s*=\\s*True",
+      "matches": "The rule matches subprocess.run, call, check_call, check_output, Popen, getoutput and getstatusoutput when shell=True appears in the call on the same line.",
+      "rationale": "With shell=True Python passes the command to /bin/sh. A tool argument placed in that string can add commands of its own. Quoting by hand is easy to get wrong. An argument list avoids the question, because no shell reads the text.",
+      "fix": "Pass an argument list with shell=False and validate each argument; never interpolate tool input into a shell string.",
+      "owasp_mcp_top_10": "MCP05:2025 Command Injection and Execution",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/78.html",
+        "https://docs.python.org/3/library/subprocess.html"
+      ],
+      "url": "https://litmiq.com/methodology/rules/EXEC-004/"
+    },
+    {
+      "id": "EXEC-005",
+      "name": "subprocess import",
+      "category": "execution",
+      "severity": "medium",
+      "weight": 4,
+      "cap": 12,
+      "applies_to": "Python",
+      "pattern": "^\\s*(?:import\\s+subprocess|from\\s+subprocess\\s+import)",
+      "matches": "The rule matches a line that starts with import subprocess or from subprocess import.",
+      "rationale": "The import by itself is not a flaw. It tells a reviewer that this process can start others, which matters when a language model picks the inputs. For most servers a reader can settle the finding in a few minutes by looking at each call.",
+      "fix": "Confirm commands and arguments are fixed or strictly allowlisted before execution.",
+      "owasp_mcp_top_10": "MCP05:2025 Command Injection and Execution",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/78.html",
+        "https://docs.python.org/3/library/subprocess.html",
+        "https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices"
+      ],
+      "url": "https://litmiq.com/methodology/rules/EXEC-005/"
+    },
+    {
+      "id": "EXEC-006",
+      "name": "os.system() or os.popen()",
+      "category": "execution",
+      "severity": "high",
+      "weight": 10,
+      "cap": 25,
+      "applies_to": "Python",
+      "pattern": "\\bos\\.(?:system|popen)\\s*\\(",
+      "matches": "The rule matches any call to os.system() or os.popen().",
+      "rationale": "Unlike subprocess, these functions have no safe mode. They take one string and a shell reads it. If a tool argument is part of the string, the person or page that influenced the argument also influences the command. os.system() also hides errors, because it returns an exit status that is easy to ignore.",
+      "fix": "Replace with subprocess.run([...], shell=False) and validate arguments.",
+      "owasp_mcp_top_10": "MCP05:2025 Command Injection and Execution",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/78.html",
+        "https://docs.python.org/3/library/subprocess.html"
+      ],
+      "url": "https://litmiq.com/methodology/rules/EXEC-006/"
+    },
+    {
+      "id": "EXEC-007",
+      "name": "eval() on a dynamic expression",
+      "category": "execution",
+      "severity": "high",
+      "weight": 10,
+      "cap": 25,
+      "applies_to": "JavaScript, TypeScript, Python, Go",
+      "pattern": "(?<![\\w.])eval\\s*\\(\\s*(?![\\\"'`][^\\\"'`]*[\\\"'`]\\s*\\))",
+      "matches": "The rule matches eval() in any supported language unless the argument is a plain quoted string. Method calls such as model.eval() are excluded, because machine learning libraries use that name for something else.",
+      "rationale": "eval() turns text into running code. If the text is model output, a web response or a tool argument, whoever shaped the text can run code with the permissions of the server. Calculator tools are a common place to find it.",
+      "fix": "Remove eval(); use JSON.parse / ast.literal_eval or an explicit parser for untrusted data.",
+      "owasp_mcp_top_10": "MCP05:2025 Command Injection and Execution",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/95.html",
+        "https://docs.python.org/3/library/ast.html"
+      ],
+      "url": "https://litmiq.com/methodology/rules/EXEC-007/"
+    },
+    {
+      "id": "EXEC-008",
+      "name": "new Function() compiles code",
+      "category": "execution",
+      "severity": "high",
+      "weight": 10,
+      "cap": 25,
+      "applies_to": "JavaScript, TypeScript",
+      "pattern": "\\bnew\\s+Function\\s*\\(",
+      "matches": "The rule matches the text new Function( in JavaScript and TypeScript files.",
+      "rationale": "The constructor compiles its last argument as code. The new function runs in global scope with access to everything the process can reach. Developers often choose it because a linter blocks eval(), but untrusted text is just as dangerous here.",
+      "fix": "Remove dynamic code generation; use a safe expression evaluator with an allowlist.",
+      "owasp_mcp_top_10": "MCP05:2025 Command Injection and Execution",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/95.html",
+        "https://owasp.org/projects/mcp-top-10"
+      ],
+      "url": "https://litmiq.com/methodology/rules/EXEC-008/"
+    },
+    {
+      "id": "EXEC-009",
+      "name": "Python exec() on a dynamic string",
+      "category": "execution",
+      "severity": "medium",
+      "weight": 4,
+      "cap": 12,
+      "applies_to": "Python",
+      "pattern": "(?<![\\w.])exec\\s*\\(\\s*(?![\\\"'][^\\\"']*[\\\"']\\s*\\))",
+      "matches": "The rule matches the Python built-in exec() when its argument is anything other than a plain quoted string. Method calls such as cursor.exec() are excluded.",
+      "rationale": "Agents that write and run Python are useful, and exec() is the shortest way to build one. It is also the least isolated way. The generated code shares memory, files and environment variables with the server, so a prompt injection can read every secret the process holds.",
+      "fix": "Remove exec(); dispatch to explicit, allowlisted functions instead.",
+      "owasp_mcp_top_10": "MCP05:2025 Command Injection and Execution",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/95.html",
+        "https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices"
+      ],
+      "url": "https://litmiq.com/methodology/rules/EXEC-009/"
+    },
+    {
+      "id": "EXEC-010",
+      "name": "Go exec.Command with a shell or a variable program",
+      "category": "execution",
+      "severity": "high",
+      "weight": 10,
+      "cap": 25,
+      "applies_to": "Go",
+      "pattern": "exec\\.Command\\(\\s*\\\"(?:sh|bash|zsh|cmd|powershell)\\\"\\s*,\\s*\\\"-c\\\"|exec\\.Command\\(\\s*[a-zA-Z_]",
+      "matches": "The rule matches exec.Command() in Go when the first argument is a variable, or when it is sh, bash, zsh, cmd or powershell followed by -c.",
+      "rationale": "Go's os/exec package does not use a shell unless you ask for one, which prevents most injection. Two patterns give that up. Running sh -c brings the shell back. Taking the program name from a variable lets configuration or input decide what runs.",
+      "fix": "Call exec.Command with a fixed program and separate, validated arguments; do not invoke sh -c.",
+      "owasp_mcp_top_10": "MCP05:2025 Command Injection and Execution",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/78.html",
+        "https://pkg.go.dev/os/exec"
+      ],
+      "url": "https://litmiq.com/methodology/rules/EXEC-010/"
+    },
+    {
+      "id": "PI-001",
+      "name": "Dynamic value inside a system prompt",
+      "category": "prompt_injection",
+      "severity": "medium",
+      "weight": 4,
+      "cap": 12,
+      "applies_to": "JavaScript, TypeScript, Python, Go",
+      "pattern": "(?i)(?:system_?prompt|system_?message|system_?instruction)\\b[^\\n]{0,80}(?:\\$\\{[^}]+\\}|\\+\\s*[A-Za-z_(]|\\{[A-Za-z_][\\w.\\[\\]'\\\"]*\\}|\\.format\\(|%\\s*\\()",
+      "matches": "The rule matches a name such as system_prompt, systemMessage or system_instruction followed on the same line by string interpolation, concatenation or a format call.",
+      "rationale": "Models give system instructions more weight than other text. When a document, a user name or a tool result is placed there, any instruction hidden in it inherits that weight. Keeping outside text in its own message does not stop prompt injection, but it keeps the boundary visible to the model and to the reviewer.",
+      "fix": "Keep system instructions static; pass external content in a clearly delimited user or tool message and treat it as untrusted data.",
+      "owasp_mcp_top_10": "MCP06:2025 Prompt Injection via Contextual Payloads",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/1427.html",
+        "https://owasp.org/projects/mcp-top-10",
+        "https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices"
+      ],
+      "url": "https://litmiq.com/methodology/rules/PI-001/"
+    },
+    {
+      "id": "PI-002",
+      "name": "Tool description built at runtime",
+      "category": "prompt_injection",
+      "severity": "medium",
+      "weight": 4,
+      "cap": 12,
+      "applies_to": "JavaScript, TypeScript, Python, Go",
+      "pattern": "(?i)description\\s*[:=]\\s*(?:f[\\\"'][^\\\"']*\\{|`[^`]*\\$\\{|[\\\"'][^\\\"']*[\\\"']\\s*\\+\\s*[A-Za-z_])",
+      "matches": "The rule matches a field or variable named description whose value is an f-string or template string with an interpolated value, or a quoted string joined to a variable.",
+      "rationale": "An MCP client reads tool descriptions and gives them to the model, which treats them as guidance about what to do. If a description includes text from a database, a remote service or a user, that text can steer the model before any tool is called. A description that changes after the user approved the server also makes the approval worth less.",
+      "fix": "Use static tool descriptions; tool metadata is read by the model and can carry injected instructions.",
+      "owasp_mcp_top_10": "MCP03:2025 Tool Poisoning",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/1427.html",
+        "https://modelcontextprotocol.io/specification/2026-07-28/server/tools",
+        "https://owasp.org/projects/mcp-top-10"
+      ],
+      "url": "https://litmiq.com/methodology/rules/PI-002/"
+    },
+    {
+      "id": "PI-003",
+      "name": "Tool registered from a runtime variable",
+      "category": "prompt_injection",
+      "severity": "medium",
+      "weight": 4,
+      "cap": 12,
+      "applies_to": "JavaScript, TypeScript, Python, Go",
+      "pattern": "(?i)\\b(?:register_?tool|add_?tool|registerTool|addTool)\\s*\\(\\s*[a-z_]\\w*\\s*[,)]",
+      "matches": "The rule matches register_tool, add_tool, registerTool or addTool when the first argument is a variable name in lower case.",
+      "rationale": "A server with a fixed list of tools can be reviewed once. A server that builds its list while running can offer something different tomorrow. Proxies and gateways do this by design, and the risk then moves to the upstream server that supplies the definitions.",
+      "fix": "Register a fixed tool set and validate every tool definition against a strict JSON schema before exposing it.",
+      "owasp_mcp_top_10": "MCP03:2025 Tool Poisoning",
+      "references": [
+        "https://modelcontextprotocol.io/specification/2026-07-28/server/tools",
+        "https://owasp.org/projects/mcp-top-10",
+        "https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices"
+      ],
+      "url": "https://litmiq.com/methodology/rules/PI-003/"
+    },
+    {
+      "id": "SEC-001",
+      "name": "Hardcoded API key or token",
+      "category": "secrets",
+      "severity": "critical",
+      "weight": 20,
+      "cap": 40,
+      "applies_to": "JavaScript, TypeScript, Python, Go",
+      "pattern": "\\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_\\-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9\\-]{10,}|AIza[0-9A-Za-z_\\-]{35}|sk_live_[A-Za-z0-9]{20,})",
+      "matches": "The rule matches strings with the known format of OpenAI and Anthropic style keys, GitHub tokens, AWS access key IDs, Slack tokens, Google API keys and live Stripe keys. Lines with words such as example, dummy or your are skipped.",
+      "rationale": "A key in a public repository should be treated as known to everyone. Deleting the line does not help, because git keeps the old version and automated crawlers copy new commits quickly. The key has to be revoked.",
+      "fix": "Revoke and rotate the exposed credential, remove it from git history, and load secrets from environment variables or a secret manager.",
+      "owasp_mcp_top_10": "MCP01:2025 Token Mismanagement and Secret Exposure",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/798.html",
+        "https://owasp.org/projects/mcp-top-10"
+      ],
+      "url": "https://litmiq.com/methodology/rules/SEC-001/"
+    },
+    {
+      "id": "SEC-002",
+      "name": "Whole environment logged or serialized",
+      "category": "secrets",
+      "severity": "high",
+      "weight": 10,
+      "cap": 25,
+      "applies_to": "JavaScript, TypeScript, Python, Go",
+      "pattern": "(?:(?:console\\.(?:log|info|debug|error)|logger?\\.\\w+|logging\\.\\w+|print)\\s*\\([^\\n)]*\\b(?:process\\.env\\s*\\)|os\\.environ\\s*\\)|os\\.environ\\s*,|dict\\(os\\.environ))|JSON\\.stringify\\(\\s*process\\.env\\s*\\)|json\\.dumps\\(\\s*(?:dict\\()?os\\.environ\\s*\\)",
+      "matches": "The rule matches a log or print call that includes the full process.env or os.environ object, and JSON.stringify or json.dumps applied to either one.",
+      "rationale": "MCP servers usually get their credentials through environment variables. Printing the whole environment writes all of them to a log at once. If the text is returned from a tool, it also enters the model's context, where a later instruction could ask for it.",
+      "fix": "Never log or return the full environment; log only named, non-secret variables and redact secrets.",
+      "owasp_mcp_top_10": "MCP01:2025 Token Mismanagement and Secret Exposure",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/532.html",
+        "https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio"
+      ],
+      "url": "https://litmiq.com/methodology/rules/SEC-002/"
+    },
+    {
+      "id": "SEC-003",
+      "name": "Full environment passed to a child process",
+      "category": "secrets",
+      "severity": "medium",
+      "weight": 4,
+      "cap": 12,
+      "applies_to": "JavaScript, TypeScript, Python, Go",
+      "pattern": "\\benv\\s*[:=]\\s*(?:\\{\\s*\\.\\.\\.\\s*process\\.env|process\\.env\\s*[,}]|dict\\(\\s*os\\.environ\\s*\\)|os\\.environ\\.copy\\(\\)|os\\.environ\\s*[,}])",
+      "matches": "The rule matches an env setting that spreads process.env, assigns it directly, or copies os.environ as a whole.",
+      "rationale": "A program started this way receives every secret of its parent, including keys for services it has nothing to do with. For an MCP client or gateway that starts third-party servers, each server can then read the credentials of all the others.",
+      "fix": "Forward only the specific environment variables the child process needs.",
+      "owasp_mcp_top_10": "MCP01:2025 Token Mismanagement and Secret Exposure",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/526.html",
+        "https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio",
+        "https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices"
+      ],
+      "url": "https://litmiq.com/methodology/rules/SEC-003/"
+    },
+    {
+      "id": "SEC-004",
+      "name": "Possible secret in a key, token or password field",
+      "category": "secrets",
+      "severity": "medium",
+      "weight": 4,
+      "cap": 12,
+      "applies_to": "JavaScript, TypeScript, Python, Go",
+      "pattern": "(?i)(?:api[_-]?key|secret|token|password)\\s*[:=]\\s*[\\\"'][A-Za-z0-9_\\-]{24,}[\\\"']",
+      "matches": "The rule matches a name that contains api key, secret, token or password, followed by a quoted string of at least 24 letters, digits, dashes or underscores. Placeholders are skipped.",
+      "rationale": "Many internal tokens have no recognizable prefix, so SEC-001 cannot find them. This rule uses the field name instead. It is less certain, and for that reason it is rated medium rather than critical.",
+      "fix": "Move secrets to environment variables or a secret manager and rotate any committed value.",
+      "owasp_mcp_top_10": "MCP01:2025 Token Mismanagement and Secret Exposure",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/798.html",
+        "https://owasp.org/projects/mcp-top-10"
+      ],
+      "url": "https://litmiq.com/methodology/rules/SEC-004/"
+    },
+    {
+      "id": "ACC-001",
+      "name": "File path taken from tool input (JavaScript)",
+      "category": "access",
+      "severity": "medium",
+      "weight": 4,
+      "cap": 12,
+      "applies_to": "JavaScript, TypeScript",
+      "pattern": "(?:readFile(?:Sync)?|writeFile(?:Sync)?|createReadStream|createWriteStream|unlink(?:Sync)?)\\s*\\(\\s*(?:path\\.(?:join|resolve)\\([^)]*)?(?:args|params|input|request|req|arguments)\\b",
+      "matches": "The rule matches readFile, writeFile, createReadStream, createWriteStream or unlink when the path starts with args, params, input, request, req or arguments, directly or inside path.join() or path.resolve().",
+      "rationale": "path.join() does not keep a path inside a folder. An argument such as ../../.ssh/id_rsa walks out of it. A file tool without a boundary gives the model, and any text that can influence the model, the same file access as the user.",
+      "fix": "Resolve the path and enforce that it stays inside an allowed root directory; reject '..' segments and symlinks escaping the root.",
+      "owasp_mcp_top_10": "MCP02:2025 Privilege Escalation via Scope Creep",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/22.html",
+        "https://modelcontextprotocol.io/specification/2026-07-28/server/tools",
+        "https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices"
+      ],
+      "url": "https://litmiq.com/methodology/rules/ACC-001/"
+    },
+    {
+      "id": "ACC-002",
+      "name": "open() with a variable path (Python)",
+      "category": "access",
+      "severity": "medium",
+      "weight": 4,
+      "cap": 12,
+      "applies_to": "Python",
+      "pattern": "(?<![\\w.])open\\s*\\(\\s*(?:os\\.path\\.join\\([^)]*,\\s*)?(?:path|file_?path|filename|args\\.|params\\.|arguments\\.)\\b",
+      "matches": "The rule matches the built-in open() when its first argument is named path, file_path, filename, args, params or arguments, directly or as the last part of os.path.join().",
+      "rationale": "If the path comes from a tool call, the caller decides which file is opened. os.path.join() has a surprising rule: when the second part is an absolute path, the first part is thrown away. Joining /srv/docs with /etc/passwd gives /etc/passwd.",
+      "fix": "Normalize with os.path.realpath and verify the result is within an allowed base directory before opening.",
+      "owasp_mcp_top_10": "MCP02:2025 Privilege Escalation via Scope Creep",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/22.html",
+        "https://modelcontextprotocol.io/specification/2026-07-28/server/tools"
+      ],
+      "url": "https://litmiq.com/methodology/rules/ACC-002/"
+    },
+    {
+      "id": "ACC-003",
+      "name": "Outbound request to a caller-supplied URL",
+      "category": "access",
+      "severity": "medium",
+      "weight": 4,
+      "cap": 12,
+      "applies_to": "JavaScript, TypeScript, Python, Go",
+      "pattern": "(?:\\bfetch|axios(?:\\.\\w+)?|requests\\.(?:get|post|put|delete|request)|httpx\\.(?:get|post|request)|http\\.Get|urlopen)\\s*\\(\\s*(?:f?[\\\"'][^\\\"']*[\\\"']\\s*\\+\\s*)?(?:url|uri|endpoint|args\\.url|params\\.url|input\\.url|arguments\\.url|target_?url)\\b\\s*[,)]",
+      "matches": "The rule matches fetch, axios, requests, httpx, http.Get and urlopen when the address is a variable such as url, uri, endpoint or args.url. The scanner then looks at the file for an assignment from a fixed base address and drops the finding if it sees one.",
+      "rationale": "A server that fetches any address can be pointed at places the user cannot reach directly, such as a router page, an internal service or a cloud metadata address. In an agent the same tool can also carry data out, by placing it in the address of an outgoing request.",
+      "fix": "Validate URLs against an allowlist of schemes and hosts, and block private, loopback and link-local addresses.",
+      "owasp_mcp_top_10": "MCP02:2025 Privilege Escalation via Scope Creep",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/918.html",
+        "https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices",
+        "https://owasp.org/projects/mcp-top-10"
+      ],
+      "url": "https://litmiq.com/methodology/rules/ACC-003/"
+    },
+    {
+      "id": "ACC-004",
+      "name": "Service bound to 0.0.0.0",
+      "category": "access",
+      "severity": "high",
+      "weight": 10,
+      "cap": 25,
+      "applies_to": "JavaScript, TypeScript, Python, Go",
+      "pattern": "[\\\"']0\\.0\\.0\\.0[\\\"']|host\\s*[:=]\\s*[\\\"']0\\.0\\.0\\.0|--host[= ]0\\.0\\.0\\.0",
+      "matches": "The rule matches the address 0.0.0.0 as a quoted string, as a host setting or as a command-line option. Comparisons and lists of blocked addresses are ignored. The severity is high when the scanned files also set up an HTTP or SSE transport, and low when they do not.",
+      "rationale": "0.0.0.0 means every network interface. A server started on a laptop in a cafe is then open to others on the same network. The MCP specification says that servers running locally should bind only to localhost, and that servers must validate the Origin header on all incoming connections.",
+      "fix": "Bind to 127.0.0.1 by default for local servers, and require authentication plus origin validation for any network-exposed MCP endpoint.",
+      "owasp_mcp_top_10": "MCP07:2025 Insufficient Authentication and Authorization",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/1327.html",
+        "https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http",
+        "https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices"
+      ],
+      "url": "https://litmiq.com/methodology/rules/ACC-004/"
+    },
+    {
+      "id": "ACC-005",
+      "name": "CORS open to any origin",
+      "category": "access",
+      "severity": "medium",
+      "weight": 4,
+      "cap": 12,
+      "applies_to": "JavaScript, TypeScript, Python, Go",
+      "pattern": "(?i)Access-Control-Allow-Origin[\\\"']?\\s*[,:=]\\s*[\\\"']\\*[\\\"']|origin\\s*:\\s*[\\\"']\\*[\\\"']|allow_origins\\s*=\\s*\\[\\s*[\\\"']\\*[\\\"']",
+      "matches": "The rule matches an Access-Control-Allow-Origin header, an origin option or an allow_origins list whose value is a single star.",
+      "rationale": "Browsers normally stop one website from reading the answers of another server. A star removes that protection. For an MCP server on a developer's machine, it means that a page open in a browser tab can call the server and read what comes back.",
+      "fix": "Restrict allowed origins to known clients; wildcard CORS on a local MCP server widens browser-based access.",
+      "owasp_mcp_top_10": "MCP07:2025 Insufficient Authentication and Authorization",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/942.html",
+        "https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http"
+      ],
+      "url": "https://litmiq.com/methodology/rules/ACC-005/"
+    },
+    {
+      "id": "ACC-006",
+      "name": "HTTP transport with no authentication found",
+      "category": "access",
+      "severity": "high",
+      "weight": 10,
+      "cap": 25,
+      "applies_to": "JavaScript, TypeScript, Python, Go",
+      "pattern": null,
+      "matches": "The rule fires when the scanned files start a Streamable HTTP or SSE server and none of them contains a word such as authorization, bearer, oauth, jwt or x-api-key. Client code that only connects to a remote server is ignored. A repository gets this finding at most once.",
+      "rationale": "A network server without authentication does what any caller asks, with the credentials of its owner. The MCP specification says servers should implement proper authentication for all connections, and it defines an OAuth-based authorization flow for HTTP.",
+      "fix": "Require authentication (OAuth or bearer token) on HTTP/SSE MCP endpoints and validate the Origin header.",
+      "owasp_mcp_top_10": "MCP07:2025 Insufficient Authentication and Authorization",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/306.html",
+        "https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization",
+        "https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http"
+      ],
+      "url": "https://litmiq.com/methodology/rules/ACC-006/"
+    },
+    {
+      "id": "MOD-001",
+      "name": "Older model name fixed in code",
+      "category": "deprecated_models",
+      "severity": "low",
+      "weight": 1,
+      "cap": 4,
+      "applies_to": "JavaScript, TypeScript, Python, Go",
+      "pattern": "[\\\"'`](?:gpt-3\\.5-turbo(?:-\\d{4}|-16k|-instruct|-0125|-1106)*|gpt-4-turbo(?:-preview|-\\d{4}-preview)?|gpt-4-(?:0314|0613|1106-preview|0125-preview)|gpt-4o(?:-\\d{4}-\\d{2}-\\d{2})?|gpt-4\\.1(?:-mini|-nano)?(?:-\\d{4}-\\d{2}-\\d{2})?|text-davinci-00[23]|claude-3-5-sonnet-20240620|claude-3-opus-20240229|claude-3-sonnet-20240229|claude-3-haiku-20240307|claude-2(?:\\.[01])?|claude-instant-1(?:\\.\\d)?)[\\\"'`]",
+      "matches": "The rule matches quoted model names from a fixed list of older OpenAI and Anthropic models, such as gpt-3.5-turbo, gpt-4o and claude-3-opus-20240229.",
+      "rationale": "Providers retire models on published dates. After that date a request with the old name fails. For an agent this is a reliability problem first. It can become a security problem when the code falls back to another model that was never tested with the same prompts and limits.",
+      "fix": "Check the provider's deprecation schedule and move the model name into configuration so it can be upgraded without code changes.",
+      "owasp_mcp_top_10": null,
+      "references": [
+        "https://developers.openai.com/api/docs/deprecations",
+        "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+      ],
+      "url": "https://litmiq.com/methodology/rules/MOD-001/"
+    },
+    {
+      "id": "GOV-001",
+      "name": "No security policy (SECURITY.md)",
+      "category": "governance",
+      "severity": "low",
+      "weight": 1,
+      "cap": 4,
+      "applies_to": "Repository files and manifests",
+      "pattern": null,
+      "matches": "The rule looks for a file named SECURITY, with or without an extension, anywhere in the repository's file list. It fires when there is none.",
+      "rationale": "Without a policy, the person who finds a flaw has to guess whom to contact. Some give up and some open a public issue, which tells everyone at once. A few lines of text solve this. The file says nothing about the quality of the code, so the deduction is one point.",
+      "fix": "Add a SECURITY.md describing how to report vulnerabilities privately.",
+      "owasp_mcp_top_10": "MCP04:2025 Software Supply Chain Attacks and Dependency Tampering",
+      "references": [
+        "https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/add-security-policy"
+      ],
+      "url": "https://litmiq.com/methodology/rules/GOV-001/"
+    },
+    {
+      "id": "GOV-002",
+      "name": "No license detected",
+      "category": "governance",
+      "severity": "low",
+      "weight": 1,
+      "cap": 4,
+      "applies_to": "Repository files and manifests",
+      "pattern": null,
+      "matches": "The rule uses the license that GitHub reports. If GitHub reports none, or the information is missing, the scanner looks for a file named LICENSE, LICENCE, COPYING or UNLICENSE in the root folder.",
+      "rationale": "Public does not mean free to use. Without a license the author keeps all rights, so a company may not be allowed to fork the project and fix a flaw on its own. That turns an unmaintained dependency into a dead end. The deduction is one point.",
+      "fix": "Add an OSI-approved LICENSE file so users can legally adopt the project.",
+      "owasp_mcp_top_10": "MCP04:2025 Software Supply Chain Attacks and Dependency Tampering",
+      "references": [
+        "https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository"
+      ],
+      "url": "https://litmiq.com/methodology/rules/GOV-002/"
+    },
+    {
+      "id": "GOV-003",
+      "name": "MCP SDK version not pinned",
+      "category": "governance",
+      "severity": "medium",
+      "weight": 4,
+      "cap": 12,
+      "applies_to": "Repository files and manifests",
+      "pattern": null,
+      "matches": "The rule reads package.json, pyproject.toml, setup files and requirements files. It fires when the MCP SDK, mcp or fastmcp is set to a star or to latest.",
+      "rationale": "With latest, two people who install the same server a week apart can run different code. A broken or compromised release of the SDK then reaches every new installation at once, and nothing in the repository shows that something changed.",
+      "fix": "Pin the MCP SDK to a specific version or compatible range and commit a lockfile.",
+      "owasp_mcp_top_10": "MCP04:2025 Software Supply Chain Attacks and Dependency Tampering",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/1357.html",
+        "https://owasp.org/projects/mcp-top-10"
+      ],
+      "url": "https://litmiq.com/methodology/rules/GOV-003/"
+    }
+  ]
+}
