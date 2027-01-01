@@ -1,3 +1,5 @@
+> **Canonical short-named repository:** The versioned open standard (CC-BY-4.0 text + Apache-2.0 reference code) is also published at **[github.com/litmiq/mcp-score](https://github.com/litmiq/mcp-score)** (MCP-Score v1.0).
+
 # Litmiq MCP Security Score
 
 An open, versioned method for grading the source code of MCP servers and AI agents from A+ to F.
